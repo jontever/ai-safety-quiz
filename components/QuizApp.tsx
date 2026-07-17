@@ -34,6 +34,17 @@ const EXAM_DURATION_MINUTES = 120;
 const PASSING_SCORE_PCT = 80;
 const FULL_EXAM_QUESTION_LIMIT = 60;
 
+const THEMES = [
+  { id: "default", name: "Ocean", swatch: "#2563eb" },
+  { id: "midnight", name: "Midnight", swatch: "#7c3aed" },
+  { id: "forest", name: "Forest", swatch: "#059669" },
+  { id: "rose", name: "Rose", swatch: "#e11d48" },
+  { id: "slate", name: "Slate", swatch: "#475569" },
+] as const;
+
+type ThemeId = (typeof THEMES)[number]["id"];
+const THEME_STORAGE_KEY = "ai-safety-quiz-theme";
+
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 function formatTime(seconds: number): string {
@@ -102,6 +113,79 @@ function Timer({
   );
 }
 
+// ─── Theme Switcher ──────────────────────────────────────────────────────────
+
+function ThemeSwitcher() {
+  const [theme, setTheme] = useState<ThemeId>("default");
+  const [open, setOpen] = useState(false);
+
+  // Load saved theme on mount
+  useEffect(() => {
+    const saved = (typeof window !== "undefined" &&
+      window.localStorage.getItem(THEME_STORAGE_KEY)) as ThemeId | null;
+    if (saved && THEMES.some((t) => t.id === saved)) {
+      setTheme(saved);
+      document.documentElement.dataset.theme = saved;
+    } else {
+      document.documentElement.dataset.theme = "default";
+    }
+  }, []);
+
+  function applyTheme(id: ThemeId) {
+    setTheme(id);
+    setOpen(false);
+    document.documentElement.dataset.theme = id;
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, id);
+    } catch {
+      /* ignore storage errors */
+    }
+  }
+
+  const active = THEMES.find((t) => t.id === theme) ?? THEMES[0];
+
+  return (
+    <div className="fixed top-4 right-4 z-50">
+      <button
+        onClick={() => setOpen((o) => !o)}
+        aria-label="Change theme"
+        aria-expanded={open}
+        className="flex items-center gap-2 rounded-full border border-slate-300/60 bg-white/90 backdrop-blur px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:bg-white transition-colors"
+      >
+        <span
+          className="w-3.5 h-3.5 rounded-full border border-black/10"
+          style={{ backgroundColor: active.swatch }}
+        />
+        <span className="hidden sm:inline">{active.name}</span>
+        <svg className="w-3 h-3 opacity-60" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+        </svg>
+      </button>
+
+      {open && (
+        <div className="absolute right-0 mt-2 w-40 rounded-xl border border-slate-200 bg-white shadow-lg overflow-hidden">
+          {THEMES.map((t) => (
+            <button
+              key={t.id}
+              onClick={() => applyTheme(t.id)}
+              className={`flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm transition-colors hover:bg-slate-50 ${
+                t.id === theme ? "font-semibold text-slate-900" : "text-slate-600"
+              }`}
+            >
+              <span
+                className="w-3.5 h-3.5 rounded-full border border-black/10 flex-shrink-0"
+                style={{ backgroundColor: t.swatch }}
+              />
+              {t.name}
+              {t.id === theme && <span className="ml-auto text-xs">✓</span>}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ─── Home Screen ─────────────────────────────────────────────────────────────
 
 function HomeScreen({ onStart }: { onStart: () => void }) {
@@ -109,7 +193,7 @@ function HomeScreen({ onStart }: { onStart: () => void }) {
   const questionCount = questions.length;
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-blue-950 to-slate-900 flex flex-col">
+    <div className="home-hero min-h-screen flex flex-col">
       {/* Header */}
       <header className="pt-12 pb-8 px-4 text-center">
         <div className="inline-flex items-center gap-2 bg-blue-500/10 border border-blue-400/20 text-blue-300 text-xs font-semibold px-3 py-1 rounded-full mb-6">
@@ -167,7 +251,7 @@ function HomeScreen({ onStart }: { onStart: () => void }) {
       <div className="flex justify-center pb-10 px-4">
         <button
           onClick={onStart}
-          className="btn-primary text-lg px-10 py-4 bg-blue-600 hover:bg-blue-500 shadow-lg shadow-blue-900/40"
+          className="btn-primary text-lg px-10 py-4 shadow-lg shadow-black/30"
         >
           Start Practicing →
         </button>
@@ -799,23 +883,25 @@ export default function QuizApp() {
     setAnswers([]);
   }
 
-  if (screen === "home") return <HomeScreen onStart={handleStart} />;
-  if (screen === "setup")
-    return <SetupScreen onBegin={handleBegin} onBack={handleHome} />;
-  if (screen === "quiz" && config)
-    return (
-      <QuizScreen quiz={quiz} config={config} onFinish={handleFinish} />
-    );
-  if (screen === "review" && config)
-    return (
-      <ResultsScreen
-        quiz={quiz}
-        answers={answers}
-        config={config}
-        onRestart={handleRestart}
-        onHome={handleHome}
-      />
-    );
-
-  return null;
+  return (
+    <>
+      <ThemeSwitcher />
+      {screen === "home" && <HomeScreen onStart={handleStart} />}
+      {screen === "setup" && (
+        <SetupScreen onBegin={handleBegin} onBack={handleHome} />
+      )}
+      {screen === "quiz" && config && (
+        <QuizScreen quiz={quiz} config={config} onFinish={handleFinish} />
+      )}
+      {screen === "review" && config && (
+        <ResultsScreen
+          quiz={quiz}
+          answers={answers}
+          config={config}
+          onRestart={handleRestart}
+          onHome={handleHome}
+        />
+      )}
+    </>
+  );
 }
